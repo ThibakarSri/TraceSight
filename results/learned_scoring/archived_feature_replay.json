@@ -1,0 +1,37 @@
+{
+  "status": "historical_development_replay_not_final_evaluation",
+  "feature_sha256": "a1687cbd5e680b64531bbfdaf0e690d10cfcc603291c9da1ddc6f2a363ff030e",
+  "sklearn_version": "1.8.0",
+  "cases": 90,
+  "train_cases": 62,
+  "held_out_cases": 28,
+  "train_rows": 1133,
+  "held_out_rows": 666,
+  "lr": {
+    "root_present_cases": 23,
+    "top1_hits": 2,
+    "top3_hits": 10,
+    "mrr": 0.3094916034046469
+  },
+  "error_rate": {
+    "root_present_cases": 23,
+    "top1_hits": 4,
+    "top3_hits": 8,
+    "mrr": 0.3335024897963187
+  },
+  "prior_report": {
+    "logistic_regression": {
+      "evaluable_cases": 23,
+      "top1": 0.08695652173913043,
+      "top3": 0.43478260869565216,
+      "mrr": 0.3094916034046469
+    },
+    "simple_error_rate": {
+      "evaluable_cases": 23,
+      "top1": 0.17391304347826086,
+      "top3": 0.34782608695652173,
+      "mrr": 0.3335024897963187
+    }
+  },
+  "real_history_integration": false
+}

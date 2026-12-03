@@ -52,3 +52,6 @@ Real application witness semantics, exact retry identity, candidate coverage, in
 
 ## Publication and attribution
 Use permitted data only. Raw telemetry, labels, case-level result tables and personal identifiers are excluded. The code and aggregate results should be reviewed for redistribution permissions. No open-source licence is granted implicitly. Supplemental research validation and repository preparation were AI-assisted; review and disclose as required. See [change history](docs/CHANGELOG.md).
+
+## Real-data development gates
+See [real-data milestones](docs/REAL_DATA_MILESTONES.md) and [witness screening instructions](experiments/witness_verification/README.md). The raw-record review tool, learned-score bridge and evaluator metric functions are development additions. No real application witness is certified yet; full integrated real-data RCA and held-out evaluation remain pending. Historical feature replay is recorded in `results/learned_scoring/archived_feature_replay.json`.

@@ -30,3 +30,4 @@ new_audit_output/
 *.zip
 *.parquet
 .ipynb_checkpoints/
+*_PRIVATE.jsonl

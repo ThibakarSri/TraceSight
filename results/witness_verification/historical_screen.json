@@ -1,0 +1,32 @@
+{
+  "revision": "581eba39d0bfd2d397eded6cd7cbe3303255521a",
+  "historical_audit_sha256": "3ef9434f998d901a9ae3b7c06e1bbed6b115f6c90285bc9610c931b694090489",
+  "systems": {
+    "hs": {
+      "cases": 148,
+      "exact_association_cases": 130,
+      "nonempty_message_cases": 135,
+      "nonempty_template_cases": 0,
+      "duplicate_span_key_cases": 16,
+      "explicit_attempt_column_cases": 0
+    },
+    "otel-demo": {
+      "cases": 32,
+      "exact_association_cases": 23,
+      "nonempty_message_cases": 26,
+      "nonempty_template_cases": 0,
+      "duplicate_span_key_cases": 5,
+      "explicit_attempt_column_cases": 0
+    },
+    "ts": {
+      "cases": 275,
+      "exact_association_cases": 267,
+      "nonempty_message_cases": 267,
+      "nonempty_template_cases": 31,
+      "duplicate_span_key_cases": 14,
+      "explicit_attempt_column_cases": 0
+    }
+  },
+  "scope": "historical structural audit reanalysis; not raw telemetry or event certification",
+  "semantic_witnesses_certified": 0
+}
