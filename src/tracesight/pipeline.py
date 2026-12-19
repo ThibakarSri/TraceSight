@@ -4,11 +4,13 @@ from collections import Counter
 from dataclasses import replace
 from time import perf_counter
 
+from .comparators import compare_histories
 from .features import extract
-from .history import compile_case
+from .history import compile_case, progress_terms
 from .inference import infer
 from .integration import with_learned_scores
 from .resolve import resolve
+from .sensitivity import sweep
 from .window_features import paired_features
 
 
@@ -22,7 +24,11 @@ def diagnose(
     term_sources=None,
     history_weight,
     weight_reference,
+    history_policy="explicit",
+    compare=False,
+    weight_grid=None,
     masked_sources=(),
+    masked_spans=(),
     normal=None,
     **budget,
 ):
@@ -35,20 +41,40 @@ def diagnose(
     reviews, attempts = tuple(reviews), tuple(attempts)
     full_witnesses = [r.witness for r in resolve(case, reviews) if r.witness]
     scopes = {a.scope for a in attempts}
-    eligible = any(w.scope in scopes for w in full_witnesses)
+    reviewed = {w.scope for w in full_witnesses}
+    if history_policy not in {"explicit", "progress_fraction_v1"}:
+        raise ValueError("Unknown history policy")
+    if history_policy != "explicit" and (terms or term_sources):
+        raise ValueError("Generated and explicit terms cannot be combined")
+    eligible = bool(scopes & reviewed)
+    if history_policy == "progress_fraction_v1":
+        eligible = eligible and scopes <= reviewed
+        if eligible:
+            terms, term_sources = progress_terms(attempts)
     mask = set(masked_sources)
     if not mask <= {r.source for r in case.logs}:
         raise ValueError("Mask references unknown log source")
-    surviving = replace(case, logs=tuple(r for r in case.logs if r.source not in mask))
+    span_mask = set(masked_spans)
+    if not span_mask <= {r.source for r in case.spans}:
+        raise ValueError("Mask references unknown span source")
+    # Freeze the original candidate universe and quarantine any previously conflicted key.
+    surviving = replace(
+        case,
+        logs=tuple(r for r in case.logs if r.source not in mask),
+        spans=tuple(r for r in case.spans if r.source not in span_mask),
+    )
     features = extract(surviving) if normal is None else paired_features(surviving, normal)
     explanations = scorer.explain(features)
     scores = {s: detail["score"] for s, detail in explanations.items()}
     report = {
         "candidates": list(case.candidates),
+        "history_policy": history_policy,
+        "history_weight": history_weight,
         "file_hashes": list(case.hashes),
         "scorer_sha256": scorer.digest(),
         "surviving_log_count": len(surviving.logs),
         "masked_log_count": len(mask),
+        "masked_span_count": len(span_mask),
         "observed_scores": scores,
         "observed_explanations": explanations,
         "resolution_counts": dict(Counter(r.reason for r in resolve(surviving, reviews))),
@@ -71,6 +97,8 @@ def diagnose(
         terms=terms,
         term_sources=term_sources,
     )
+    if weight_grid is not None:
+        report["weight_sensitivity"] = sweep(problem, weight_grid, **budget)
     problem = with_learned_scores(
         problem,
         scores,
@@ -78,7 +106,15 @@ def diagnose(
         history_weight=history_weight,
         weight_reference=weight_reference,
     )
-    result = infer(problem, **budget)
+    if compare:
+        witnesses = [
+            r.witness
+            for r in resolve(surviving, reviews)
+            if r.witness and r.witness.scope in scopes
+        ]
+        result, report["controls"] = compare_histories(problem, features, witnesses, **budget)
+    else:
+        result = infer(problem, **budget)
     return report | result | {"elapsed_seconds": perf_counter() - start}
 
 
@@ -101,7 +137,7 @@ def diagnose_config(directory, config, scorer_payload, **budget):
         "history_weight",
         "weight_reference",
     }
-    if set(config) != required:
+    if set(config) - {"history_policy"} != required:
         raise ValueError("Unexpected/missing diagnosis configuration fields")
     scorer = FrozenScorer.from_payload(scorer_payload)
     normal = None
@@ -127,6 +163,7 @@ def diagnose_config(directory, config, scorer_payload, **budget):
         normal=normal,
         terms=terms,
         term_sources=config["term_sources"],
+        history_policy=config.get("history_policy", "explicit"),
         history_weight=config["history_weight"],
         weight_reference=config["weight_reference"],
         **budget,
