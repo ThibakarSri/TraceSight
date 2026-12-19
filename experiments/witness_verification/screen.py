@@ -82,13 +82,30 @@ def screen_frames(logs, spans, incident, system):
           'verified':False,'source_revision_verified':False,'attempt_identity_verified':False,
           'execution_constraint_enabled':False})
     return {'incident':incident,'system':system,'log_rows':len(logs),'span_rows':len(spans),
+            'charged_columns':[col for col in spans if col.endswith('demo.payment.charged')],
+            'invalid_log_keys':sum(key(row) is None for row in logs.to_dict('records')),
+            'invalid_span_keys':len(spans)-sum(map(len,index.values())),
+            'repeated_span_keys':sum(len(group)>1 for group in index.values()),
             'exact_match_log_rows':matches,'candidate_log_rows':len(review),'candidate_context_counts':dict(counts),
             'certified_execution_witnesses':0}, review
 
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('--audit-archive',type=Path,required=True); p.add_argument('--raw-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--download',action='store_true');p.add_argument('--all-otel',action='store_true',help='Screen all 32 historical OTel incidents instead of 3 OTel samples (development only)');a=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument('--audit-archive',type=Path,required=True); p.add_argument('--raw-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--download',action='store_true');p.add_argument('--all-otel',action='store_true',help='Screen all 32 historical OTel incidents instead of 3 OTel samples (development only)');
+    p.add_argument('--ledger', type=Path, help='Limit screening to the eight exposed OTel pilot groups')
+    a=p.parse_args()
     hist,cases=historical(a.audit_archive)
+    if a.ledger:
+        if a.all_otel:
+            p.error("Cannot broaden a pilot screen")
+        ledger = json.loads(a.ledger.read_text())
+        if ledger["audit_sha256"] != sha(a.audit_archive):
+            p.error("Wrong audit archive")
+        cases = [{"name": row["group"], "system": row["system"]}
+                 for row in ledger["groups"] if row["pilot"] is True
+                 and row["system"] == "otel-demo" and row["partition"] == "development"]
+        if len({c["name"] for c in cases}) != 8 or len(cases) != 8:
+            p.error("Expected eight OTel development groups")
     if a.all_otel:
         with zipfile.ZipFile(a.audit_archive) as z: d=pd.read_csv(z.open('cases.csv'))
         cases=[c for c in cases if c['system']!='otel-demo']+d[d.system.eq('otel-demo')][['name','system']].sort_values('name').to_dict('records')
