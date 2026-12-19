@@ -50,3 +50,27 @@ def test_coverage():
     with pytest.raises(ValueError):
         candidate_coverage([("a", [], ["z"])]*2)
     assert candidate_coverage([])["recall"] is None
+
+
+def test_review_binding(tmp_path):
+    from dataclasses import replace
+    from tracesight.resolve import resolve, Review
+    from tracesight.witnesses import constraints_for
+
+    span = write(tmp_path)
+    assert next(resolve(load_case(tmp_path, "demo"))).reason == "ambiguous_context"
+    pd.DataFrame([span]).to_parquet(tmp_path / "abnormal_traces.parquet")
+    case = load_case(tmp_path, "demo")
+    review = Review("demo", case.incident, case.logs[0].source, case.spans[0].source,
+                    "Pay", "charge", "begin", "A1", "fixture audit", "rev1", "rev1",
+                    "fixture:1", "fixture reviewer", "handler_started", True)
+    event = next(resolve(case, [review])).witness
+    assert constraints_for(event.scope, "p", [event])[0].variables == ("p.entered",)
+    assert not constraints_for(replace(event.scope, attempt="A2"), "p", [event])
+    for changes in (dict(attempt=""), dict(incident="other"), dict(source_revision="rev2"),
+                    dict(approved=False), dict(span_source="other"), dict(operation="pay"),
+                    dict(attempt_reference=" "), dict(system="other"), dict(message="other")):
+        assert next(resolve(case, [replace(review, **changes)])).witness is None
+    assert next(resolve(case, [review, review])).reason == "ambiguous_review"
+    assert next(resolve(case)).witness is None
+    assert list(resolve(case))[1].reason == "invalid_context"
