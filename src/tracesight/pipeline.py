@@ -5,7 +5,7 @@ from dataclasses import replace
 from time import perf_counter
 
 from .features import extract
-from .history import compile_case
+from .history import compile_case, progress_terms
 from .inference import infer
 from .integration import with_learned_scores
 from .resolve import resolve
@@ -22,6 +22,7 @@ def diagnose(
     term_sources=None,
     history_weight,
     weight_reference,
+    history_policy="explicit",
     masked_sources=(),
     normal=None,
     **budget,
@@ -35,7 +36,16 @@ def diagnose(
     reviews, attempts = tuple(reviews), tuple(attempts)
     full_witnesses = [r.witness for r in resolve(case, reviews) if r.witness]
     scopes = {a.scope for a in attempts}
-    eligible = any(w.scope in scopes for w in full_witnesses)
+    reviewed = {w.scope for w in full_witnesses}
+    if history_policy not in {"explicit", "progress_fraction_v1"}:
+        raise ValueError("Unknown history policy")
+    if history_policy != "explicit" and (terms or term_sources):
+        raise ValueError("Generated and explicit terms cannot be combined")
+    eligible = bool(scopes & reviewed)
+    if history_policy == "progress_fraction_v1":
+        eligible = eligible and scopes <= reviewed
+        if eligible:
+            terms, term_sources = progress_terms(attempts)
     mask = set(masked_sources)
     if not mask <= {r.source for r in case.logs}:
         raise ValueError("Mask references unknown log source")
@@ -45,6 +55,8 @@ def diagnose(
     scores = {s: detail["score"] for s, detail in explanations.items()}
     report = {
         "candidates": list(case.candidates),
+        "history_policy": history_policy,
+        "history_weight": history_weight,
         "file_hashes": list(case.hashes),
         "scorer_sha256": scorer.digest(),
         "surviving_log_count": len(surviving.logs),
@@ -101,7 +113,7 @@ def diagnose_config(directory, config, scorer_payload, **budget):
         "history_weight",
         "weight_reference",
     }
-    if set(config) != required:
+    if set(config) - {"history_policy"} != required:
         raise ValueError("Unexpected/missing diagnosis configuration fields")
     scorer = FrozenScorer.from_payload(scorer_payload)
     normal = None
@@ -127,6 +139,7 @@ def diagnose_config(directory, config, scorer_payload, **budget):
         normal=normal,
         terms=terms,
         term_sources=config["term_sources"],
+        history_policy=config.get("history_policy", "explicit"),
         history_weight=config["history_weight"],
         weight_reference=config["weight_reference"],
         **budget,
