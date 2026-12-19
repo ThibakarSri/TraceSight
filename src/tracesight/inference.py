@@ -34,6 +34,7 @@ def infer(problem: Problem, max_assignments: int = 100_000,
     witnesses = {}
     bounds = {s: [math.inf, -math.inf] for s in problem.services}
     first = None
+    possible_values = {v.name: set() for v in problem.variables}
     examined = compatible = 0
     complete = True
     names = [v.name for v in problem.variables]
@@ -46,6 +47,8 @@ def infer(problem: Problem, max_assignments: int = 100_000,
         if not all(tuple(state[v] for v in c.variables) in c.allowed for c in problem.constraints):
             continue
         compatible += 1
+        for name, value in state.items():
+            possible_values[name].add(value)
         scores = score(problem, state)
         if first is None:
             first = scores
@@ -87,6 +90,9 @@ def infer(problem: Problem, max_assignments: int = 100_000,
         "status": "stable" if stable else "ambiguous", "stable_first": stable,
         "undominated_candidates": undominated, "comparisons": comparisons,
         "score_ranges": bounds,
+        "execution_facts": {name: next(iter(vals)) if len(vals) == 1 else "unknown"
+                            for name, vals in possible_values.items()},
+        "possible_values": {name: sorted(vals) for name, vals in possible_values.items()},
         "baselines": {"observed_only": base_order, "first_feasible_state": first_order,
                       "independent_range_stable_first": independent},
         "tie_policy": "Baseline lists use service-name tie breaks; ties are not strict dominance",

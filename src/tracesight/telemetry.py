@@ -4,7 +4,6 @@ from pathlib import Path
 from hashlib import sha256
 import re
 
-import pandas as pd
 
 from .adapters import file_hash
 from .witnesses import valid_identifier
@@ -20,6 +19,10 @@ class Record:
     value: str  # message for logs, operation name for spans
     kind: str
     copies: tuple[int, ...]
+    level: str | None = None
+    status: str | None = None
+    http_status: float | None = None
+    duration: float | None = None
 
     @property
     def key(self):
@@ -56,7 +59,17 @@ def identifier(value, width):
     return None
 
 
+def _number(value):
+    import math
+    try:
+        n = float(value)
+    except (ValueError, TypeError):
+        return None
+    return n if math.isfinite(n) and n >= 0 else None
+
+
 def _read(path, digest, is_span, services, operations, rejected):
+    import pandas as pd
     frame = pd.read_parquet(path)
     field = "span_name" if is_span else "message"
     missing = {"trace_id", "span_id", "service_name", "time", field} - set(frame)
@@ -84,7 +97,9 @@ def _read(path, digest, is_span, services, operations, rejected):
                      canonical(data["service_name"], services),
                      identifier(data["trace_id"], 32), identifier(data["span_id"], 16),
                      data["time"].value, value or "", data.get("attr.span_kind") or "",
-                     tuple(positions))
+                     tuple(positions), data.get("level"), data.get("attr.status_code"),
+                     _number(data.get("attr.http.response.status_code")),
+                     _number(data.get("duration")))
 
 
 def load_case(directory: Path, system: str, *, services=None, operations=None, topology=()):

@@ -22,7 +22,13 @@ def main() -> None:
     audit_parser = commands.add_parser("audit", help="Audit published logs/traces; enforce semantic gate")
     audit_parser.add_argument("--logs", type=Path, required=True)
     audit_parser.add_argument("--traces", type=Path, required=True)
-    for command in (solve, audit_parser):
+    diagnosis = commands.add_parser("diagnose", help="Diagnose a case using a reviewed private configuration")
+    diagnosis.add_argument("directory", type=Path)
+    diagnosis.add_argument("config", type=Path)
+    diagnosis.add_argument("scorer", type=Path)
+    diagnosis.add_argument("--max-assignments", type=int, default=100_000)
+    diagnosis.add_argument("--time-limit", type=float, default=10.0)
+    for command in (solve, audit_parser, diagnosis):
         command.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     start = perf_counter()
@@ -30,6 +36,11 @@ def main() -> None:
     if args.command == "infer":
         data = json.loads(args.problem.read_text())
         result = infer(from_dict(data), args.max_assignments, args.time_limit)
+    elif args.command == "diagnose":
+        from .pipeline import diagnose_config
+        result = diagnose_config(args.directory, json.loads(args.config.read_text()),
+                                 json.loads(args.scorer.read_text()),
+                                 max_assignments=args.max_assignments, time_limit=args.time_limit)
     else:
         from .adapters import audit
         result = audit(args.logs, args.traces)

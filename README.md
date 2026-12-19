@@ -1,6 +1,8 @@
 # TraceSight
 
 > [December development results and reproduction steps](docs/DECEMBER.md) | [Requirements](docs/REQUIREMENTS.md). Eight exposed cases screened. Real witness certification remains open.
+> [Next-phase development and limitations](docs/NEXT_PHASE.md).
+
 **Root Cause Localisation in Microservices under Incomplete Telemetry Using Learned Scoring and Uncertainty-Preserving Ranking**
 
 TraceSight investigates how comparing candidate services across compatible request executions affects diagnosis errors, decision coverage and computational cost. Missing observations are treated as unknown unless independently verified evidence establishes an execution fact. The project is an evolving research prototype, not a production RCA system.
@@ -12,7 +14,7 @@ TraceSight investigates how comparing candidate services across compatible reque
 4. Score candidates using observed base scores and history-dependent terms.
 5. Compare rivals within the same history and across all compatible histories; report stable, ambiguous, conflict or computation incomplete.
 
-A stable recommendation is conditional on the declared model, candidate set, constraints and scoring; it is not causal proof. The learned scorer is currently separate from the synthetic inference engine.
+A stable recommendation is conditional on the declared model, candidate set, constraints and scoring; it is not causal proof. A gated integration path now exists; real execution-witness certification and full evaluation remain open.
 
 ## Repository layout
 | Path | Role |
