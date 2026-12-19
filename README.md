@@ -1,5 +1,6 @@
 # TraceSight
 
+> [December development results and reproduction steps](docs/DECEMBER.md) | [Requirements](docs/REQUIREMENTS.md). Eight exposed cases screened. Real witness certification remains open.
 **Root Cause Localisation in Microservices under Incomplete Telemetry Using Learned Scoring and Uncertainty-Preserving Ranking**
 
 TraceSight investigates how comparing candidate services across compatible request executions affects diagnosis errors, decision coverage and computational cost. Missing observations are treated as unknown unless independently verified evidence establishes an execution fact. The project is an evolving research prototype, not a production RCA system.
