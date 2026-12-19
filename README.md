@@ -1,5 +1,7 @@
 # TraceSight
 
+> [History evaluation and telemetry-loss results](docs/HISTORY_EVALUATION.md)
+> [Observed scoring experiments and reproduction](docs/OBSERVED_SCORING.md)
 > [December development results and reproduction steps](docs/DECEMBER.md) | [Requirements](docs/REQUIREMENTS.md). Eight exposed cases screened. Real witness certification remains open.
 > [Next-phase development and limitations](docs/NEXT_PHASE.md).
 
