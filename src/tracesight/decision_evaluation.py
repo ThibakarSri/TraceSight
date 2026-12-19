@@ -36,3 +36,26 @@ def evaluate_decisions(records):
             'mean_ambiguous_shortlist_size':sum(shortlist_sizes)/ambiguous if ambiguous else None,
             'computation_incomplete_rate':statuses['computation_incomplete']/n if n else None,
             'mean_end_to_end_seconds':sum(seconds)/n if n and len(seconds)==n else None}
+
+
+def candidate_coverage(records, aliases=None):
+    """Evaluate required roots after inference, once per incident per variant."""
+    from .telemetry import canonical
+
+    seen = set()
+    any_hit = all_hit = found = total = 0
+    for incident, candidates, required in records:
+        if not incident or incident in seen or isinstance(required, str) or isinstance(candidates, str):
+            raise ValueError("Expected unique incidents and service collections")
+        seen.add(incident)
+        roots = {canonical(s, aliases or {}) for s in required}
+        if not roots:
+            raise ValueError("Missing required labels")
+        hits = roots.intersection(candidates)
+        any_hit += bool(hits)
+        all_hit += hits == roots
+        found += len(hits)
+        total += len(roots)
+    return dict(incidents=len(seen), any_root=any_hit, all_roots=all_hit,
+                root_absent=len(seen)-any_hit, found=found, required=total,
+                recall=found/total if total else None)
