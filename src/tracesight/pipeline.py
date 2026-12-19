@@ -26,6 +26,7 @@ def diagnose(
     history_policy="explicit",
     compare=False,
     masked_sources=(),
+    masked_spans=(),
     normal=None,
     **budget,
 ):
@@ -51,7 +52,15 @@ def diagnose(
     mask = set(masked_sources)
     if not mask <= {r.source for r in case.logs}:
         raise ValueError("Mask references unknown log source")
-    surviving = replace(case, logs=tuple(r for r in case.logs if r.source not in mask))
+    span_mask = set(masked_spans)
+    if not span_mask <= {r.source for r in case.spans}:
+        raise ValueError("Mask references unknown span source")
+    # Freeze the original candidate universe and quarantine any previously conflicted key.
+    surviving = replace(
+        case,
+        logs=tuple(r for r in case.logs if r.source not in mask),
+        spans=tuple(r for r in case.spans if r.source not in span_mask),
+    )
     features = extract(surviving) if normal is None else paired_features(surviving, normal)
     explanations = scorer.explain(features)
     scores = {s: detail["score"] for s, detail in explanations.items()}
@@ -63,6 +72,7 @@ def diagnose(
         "scorer_sha256": scorer.digest(),
         "surviving_log_count": len(surviving.logs),
         "masked_log_count": len(mask),
+        "masked_span_count": len(span_mask),
         "observed_scores": scores,
         "observed_explanations": explanations,
         "resolution_counts": dict(Counter(r.reason for r in resolve(surviving, reviews))),

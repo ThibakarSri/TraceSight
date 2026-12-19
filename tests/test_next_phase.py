@@ -184,3 +184,35 @@ def test_progress_policy_keeps_unknown_and_scales_once():
     assert diagnose(case, reviews, [other], scorer, **options)["status"] == "semantic_gate_blocked"
     with pytest.raises(ValueError, match="cannot be combined"):
         run(terms=terms)
+
+
+def test_completion_intervention_preserves_eligibility_and_candidates():
+    from tracesight.masking import client_mask, completion_mask
+
+    case, attempt, reviews = fixture()
+    assert completion_mask(case, []) == ()
+    assert completion_mask(case, reviews) == ("l2",)
+    assert client_mask(case, 1, 17) == ()
+    client = replace(case, spans=(replace(case.spans[0], kind="Client"),))
+    assert client_mask(client, 1, 17) == ("s1",)
+    assert client_mask(client, 0, 17) == ()
+    with pytest.raises(ValueError):
+        client_mask(client, 1.5, 17)
+    n = len(FEATURES)
+    scorer = FrozenScorer((0,) * n, (0,) * (2 * n), (1,) * (2 * n), (0,) * (2 * n), 0, "fixture")
+    options = {
+        "history_policy": "progress_fraction_v1",
+        "history_weight": 0.5,
+        "weight_reference": "fixture",
+        "compare": True,
+    }
+    full = diagnose(case, reviews, [attempt], scorer, **options)
+    masked = diagnose(
+        case, reviews, [attempt], scorer, masked_sources=completion_mask(case, reviews), **options
+    )
+    assert full["candidates"] == masked["candidates"]
+    assert full["controls"]["verified_success"]["stable_first"] == ["gateway"]
+    assert masked["controls"]["verified_success"]["stable_first"] == []
+    assert full["compatible_states"] == 1 and masked["compatible_states"] == 2
+    with pytest.raises(ValueError, match="unknown span"):
+        diagnose(case, reviews, [attempt], scorer, masked_spans=["invalid"], **options)
