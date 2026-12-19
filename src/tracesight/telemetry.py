@@ -1,6 +1,7 @@
 """Load ops-lite abnormal windows without reading evaluator files."""
 from dataclasses import dataclass
 from pathlib import Path
+from hashlib import sha256
 import re
 
 import pandas as pd
@@ -105,5 +106,5 @@ def load_case(directory: Path, system: str, *, services=None, operations=None, t
             seen.add(record.key)
     candidates = {r.service for r in (*logs, *spans)}
     candidates.update(canonical(s, services) for s in topology)
-    return Case(directory.name, system, logs, spans, frozenset(conflicts),
+    return Case(sha256(directory.name.encode()).hexdigest(), system, logs, spans, frozenset(conflicts),
                 tuple(sorted(candidates)), hashes, tuple(rejected))
