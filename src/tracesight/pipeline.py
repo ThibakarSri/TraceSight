@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import replace
 from time import perf_counter
 
+from .comparators import compare_histories
 from .features import extract
 from .history import compile_case, progress_terms
 from .inference import infer
@@ -23,6 +24,7 @@ def diagnose(
     history_weight,
     weight_reference,
     history_policy="explicit",
+    compare=False,
     masked_sources=(),
     normal=None,
     **budget,
@@ -90,7 +92,15 @@ def diagnose(
         history_weight=history_weight,
         weight_reference=weight_reference,
     )
-    result = infer(problem, **budget)
+    if compare:
+        witnesses = [
+            r.witness
+            for r in resolve(surviving, reviews)
+            if r.witness and r.witness.scope in scopes
+        ]
+        result, report["controls"] = compare_histories(problem, features, witnesses, **budget)
+    else:
+        result = infer(problem, **budget)
     return report | result | {"elapsed_seconds": perf_counter() - start}
 
 
