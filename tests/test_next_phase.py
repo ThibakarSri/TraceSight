@@ -216,3 +216,30 @@ def test_completion_intervention_preserves_eligibility_and_candidates():
     assert full["compatible_states"] == 1 and masked["compatible_states"] == 2
     with pytest.raises(ValueError, match="unknown span"):
         diagnose(case, reviews, [attempt], scorer, masked_spans=["invalid"], **options)
+
+
+def test_weight_grid_scales_original_model_independently():
+    from tracesight.history import progress_terms
+    from tracesight.sensitivity import sweep
+
+    case, attempt, reviews = fixture()
+    terms, sources = progress_terms((attempt,))
+    problem = compile_case(
+        case,
+        reviews[:1],
+        [attempt],
+        {"payment": 0.2, "gateway": 0.5},
+        base_reference="fixture",
+        terms=terms,
+        term_sources=sources,
+    )
+    results = sweep(problem, [0, 0.25, 0.5, 1])
+    assert [r["status"] for r in results] == ["stable", "stable", "ambiguous", "ambiguous"]
+    assert {r["compatible_states"] for r in results} == {2}
+    assert all(
+        not r["complete"] and not r["stable_first"]
+        for r in sweep(problem, [0, 0.5], max_assignments=1)
+    )
+    for invalid in ([0.1], [0, 0], [0, -1], [0, float("nan")]):
+        with pytest.raises(ValueError):
+            sweep(problem, invalid)

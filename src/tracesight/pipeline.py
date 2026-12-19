@@ -10,6 +10,7 @@ from .history import compile_case, progress_terms
 from .inference import infer
 from .integration import with_learned_scores
 from .resolve import resolve
+from .sensitivity import sweep
 from .window_features import paired_features
 
 
@@ -25,6 +26,7 @@ def diagnose(
     weight_reference,
     history_policy="explicit",
     compare=False,
+    weight_grid=None,
     masked_sources=(),
     masked_spans=(),
     normal=None,
@@ -95,6 +97,8 @@ def diagnose(
         terms=terms,
         term_sources=term_sources,
     )
+    if weight_grid is not None:
+        report["weight_sensitivity"] = sweep(problem, weight_grid, **budget)
     problem = with_learned_scores(
         problem,
         scores,

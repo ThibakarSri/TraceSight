@@ -42,6 +42,9 @@ def main() -> None:
     diagnosis.add_argument(
         "--compare", action="store_true", help="Include matched development controls"
     )
+    diagnosis.add_argument(
+        "--weight-grid", nargs="+", type=float, help="Development weights including zero"
+    )
     diagnosis.add_argument("directory", type=Path)
     diagnosis.add_argument("config", type=Path)
     diagnosis.add_argument("scorer", type=Path)
@@ -68,6 +71,7 @@ def main() -> None:
             json.loads(args.config.read_text()),
             json.loads(args.scorer.read_text()),
             compare=args.compare,
+            weight_grid=args.weight_grid,
             max_assignments=args.max_assignments,
             time_limit=args.time_limit,
         )
