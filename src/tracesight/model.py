@@ -57,6 +57,8 @@ class Problem:
         for value in [*self.base.values(), *(t.value for t in self.terms)]:
             if not math.isfinite(value):
                 raise ValueError("Scores must be finite")
+        if len({c.name for c in self.constraints}) != len(self.constraints):
+            raise ValueError("Constraint names must be unique")
         for constraint in self.constraints:
             if len(set(constraint.variables)) != len(constraint.variables):
                 raise ValueError("Repeated variable in constraint")

@@ -1,10 +1,9 @@
 """Load ops-lite abnormal windows without reading evaluator files."""
-from dataclasses import dataclass
-from pathlib import Path
-from hashlib import sha256
-import re
 
-import pandas as pd
+import re
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
 
 from .adapters import file_hash
 from .witnesses import valid_identifier
@@ -20,6 +19,11 @@ class Record:
     value: str  # message for logs, operation name for spans
     kind: str
     copies: tuple[int, ...]
+    level: str | None = None
+    status: str | None = None
+    http_status: float | None = None
+    duration: float | None = None
+    parent: str | None = None
 
     @property
     def key(self):
@@ -51,12 +55,28 @@ def canonical(value, aliases):
 
 
 def identifier(value, width):
-    if isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{%d}" % width, value) and int(value, 16):
+    if (
+        isinstance(value, str)
+        and re.fullmatch(rf"[0-9a-fA-F]{{{width}}}", value)
+        and int(value, 16)
+    ):
         return value.lower()
     return None
 
 
+def _number(value):
+    import math
+
+    try:
+        n = float(value)
+    except (ValueError, TypeError):
+        return None
+    return n if math.isfinite(n) and n >= 0 else None
+
+
 def _read(path, digest, is_span, services, operations, rejected):
+    import pandas as pd
+
     frame = pd.read_parquet(path)
     field = "span_name" if is_span else "message"
     missing = {"trace_id", "span_id", "service_name", "time", field} - set(frame)
@@ -79,25 +99,43 @@ def _read(path, digest, is_span, services, operations, rejected):
             rejected.extend(f"{path.name}#row={i}: invalid service" for i in positions)
             continue
         if is_span:
-            value = canonical(value, operations) if value and valid_identifier(value.strip()) else ""
-        yield Record(f"{path.name}@{digest}#row={positions[0]}",
-                     canonical(data["service_name"], services),
-                     identifier(data["trace_id"], 32), identifier(data["span_id"], 16),
-                     data["time"].value, value or "", data.get("attr.span_kind") or "",
-                     tuple(positions))
+            value = (
+                canonical(value, operations) if value and valid_identifier(value.strip()) else ""
+            )
+        yield Record(
+            f"{path.name}@{digest}#row={positions[0]}",
+            canonical(data["service_name"], services),
+            identifier(data["trace_id"], 32),
+            identifier(data["span_id"], 16),
+            data["time"].value,
+            value or "",
+            data.get("attr.span_kind") or "",
+            tuple(positions),
+            data.get("level"),
+            data.get("attr.status_code"),
+            _number(data.get("attr.http.response.status_code")),
+            _number(data.get("duration")),
+            identifier(data.get("parent_span_id"), 16),
+        )
 
 
-def load_case(directory: Path, system: str, *, services=None, operations=None, topology=()):
+def load_case(
+    directory: Path, system: str, *, services=None, operations=None, topology=(), window="abnormal"
+):
     """Use only the supplied incident directory and label-free topology."""
     directory = Path(directory)
     if not valid_identifier(directory.name) or not valid_identifier(system):
         raise ValueError("Incident and system required")
     services, operations = services or {}, operations or {}
-    paths = [directory / f"abnormal_{part}.parquet" for part in ("logs", "traces")]
+    if window not in {"normal", "abnormal"}:
+        raise ValueError("Unknown observation window")
+    paths = [directory / f"{window}_{part}.parquet" for part in ("logs", "traces")]
     hashes = tuple(map(file_hash, paths))
     rejected = []
-    logs, spans = (tuple(_read(path, digest, bool(i), services, operations, rejected))
-                   for i, (path, digest) in enumerate(zip(paths, hashes)))
+    logs, spans = (
+        tuple(_read(path, digest, bool(i), services, operations, rejected))
+        for i, (path, digest) in enumerate(zip(paths, hashes))
+    )
     seen, conflicts = set(), set()
     for record in spans:
         if record.key:
@@ -106,5 +144,13 @@ def load_case(directory: Path, system: str, *, services=None, operations=None, t
             seen.add(record.key)
     candidates = {r.service for r in (*logs, *spans)}
     candidates.update(canonical(s, services) for s in topology)
-    return Case(sha256(directory.name.encode()).hexdigest(), system, logs, spans, frozenset(conflicts),
-                tuple(sorted(candidates)), hashes, tuple(rejected))
+    return Case(
+        sha256(directory.name.encode()).hexdigest(),
+        system,
+        logs,
+        spans,
+        frozenset(conflicts),
+        tuple(sorted(candidates)),
+        hashes,
+        tuple(rejected),
+    )
