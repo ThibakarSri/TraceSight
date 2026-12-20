@@ -10,7 +10,7 @@ from tracesight.ranking import summarize_ranks
 from .compare_observed import compare, load_archive, pilot_groups
 
 
-def system_report(cases, systems):
+def system_report(cases, systems, *, paired=False):
     keys = [case.key for case in cases]
     if set(keys) != set(systems) or not all(systems.values()):
         raise ValueError("Expected system membership for exactly the scored incidents")
@@ -18,7 +18,7 @@ def system_report(cases, systems):
     names = sorted(set(groups))
     if len(names) < 2:
         raise ValueError("Need at least two systems")
-    summary, private = compare(cases, paired=False, folds=len(names), groups=groups)
+    summary, private = compare(cases, paired=paired, folds=len(names), groups=groups)
     per_system = {}
     for fold in private["folds"]:
         held = {systems[key] for key in fold["validation"]}
