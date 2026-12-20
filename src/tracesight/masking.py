@@ -21,14 +21,18 @@ def completion_mask(case: Case, reviews: Iterable[Review]) -> tuple[str, ...]:
 
 def client_mask(case: Case, fraction: float, seed: int) -> tuple[str, ...]:
     """Bernoulli sampling by physical source, invariant to iteration order."""
+    clients = (s for s in case.spans if s.kind.casefold() == "client")
+    return record_mask(clients, case.incident, fraction, seed)
+
+
+def record_mask(records, incident: str, fraction: float, seed: int) -> tuple[str, ...]:
+    """Sample abnormal records without consulting service labels or predictions."""
     if not isfinite(fraction) or not 0 <= fraction <= 1 or type(seed) is not int:
         raise ValueError("Expected a fraction in [0,1] and an integer seed")
 
     def selected(source):
-        key = f"{seed}|{case.incident}|{source}".encode()
+        key = f"{seed}|{incident}|{source}".encode()
         draw = int.from_bytes(sha256(key).digest()[:8], "big")
         return draw < fraction * 2**64
 
-    return tuple(
-        sorted(s.source for s in case.spans if s.kind.casefold() == "client" and selected(s.source))
-    )
+    return tuple(sorted(record.source for record in records if selected(record.source)))

@@ -22,20 +22,14 @@ from tracesight.scoring import fit
 from tracesight.telemetry import load_case
 from tracesight.window_features import WINDOW_FEATURES, paired_features
 
+from .pilot_data import pilot_groups
+
 
 @dataclass(frozen=True)
 class Incident:
     key: str
     rows: dict
     positives: frozenset
-
-
-def pilot_groups(ledger):
-    return {
-        r["group"]: r["system"]
-        for r in ledger["groups"]
-        if r["partition"] == "development" and r["pilot"] is True
-    }
 
 
 def load_windows(ledger, raw, labels):
