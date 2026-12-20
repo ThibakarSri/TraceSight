@@ -1,5 +1,6 @@
 # TraceSight
 
+> [90-incident paired development study](docs/PAIRED_PILOT.md)
 > [Cross-system results, telemetry loss and matched evaluation](docs/MATCHED_EVALUATION.md)
 > [History evaluation and telemetry-loss results](docs/HISTORY_EVALUATION.md)
 > [Observed scoring experiments and reproduction](docs/OBSERVED_SCORING.md)

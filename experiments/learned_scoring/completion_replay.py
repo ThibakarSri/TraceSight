@@ -1,35 +1,43 @@
-"""Run the completion intervention on frozen OTel development folds only."""
+"""Run the completion intervention on frozen development folds."""
 
 import argparse
 import json
-import re
+from hashlib import sha256
+from math import isfinite
 from pathlib import Path
 
+from tracesight.adapters import file_hash
 from tracesight.completion_study import evaluate_pairs, predict_pair
 from tracesight.history import AttemptSpec
 from tracesight.resolve import Review
 from tracesight.telemetry import load_case
 from tracesight.witnesses import Scope
 
-from .compare_observed import pilot_groups
 from .masking_study import fold_models
+from .pilot_data import FILES, replay_groups
 
 
 def screen(ledger, raw, private, approvals, weight):
+    if not isfinite(weight) or weight < 0:
+        raise ValueError("Expected a nonnegative finite weight")
     models = fold_models(private)
     pairs, groups = {}, {}
-    for group, system in pilot_groups(ledger).items():
-        if system != "otel-demo":
-            continue
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", group):
-            raise ValueError("Invalid group")
+    for group, system in replay_groups(ledger, private).items():
         directory = raw / "cases" / group
+        key = sha256(group.encode()).hexdigest()
+        groups[key] = (group, system)
+        if key not in approvals:
+            if [file_hash(directory / f) for f in FILES] != private["input_hashes"][
+                key
+            ]:
+                raise ValueError("Changed telemetry")
+            pairs[key] = {"excluded": "unverified_attempt"}
+            continue
         normal = load_case(directory, system, window="normal")
         case = load_case(directory, system, topology=normal.candidates)
-        key = case.incident
         if list(normal.hashes + case.hashes) != private["input_hashes"][key]:
             raise ValueError("Changed telemetry")
-        evidence = approvals.get(key, {"reviews": [], "attempts": []})
+        evidence = approvals[key]
         attempts = [
             AttemptSpec(
                 Scope(**a["scope"]), a["identity_reference"], a["stage_order_reference"]
@@ -45,7 +53,6 @@ def screen(ledger, raw, private, approvals, weight):
             weight=weight,
             reference="development completion intervention",
         )
-        groups[key] = group
     if set(models) != set(pairs) or set(approvals) - set(pairs):
         raise ValueError("Unexpected development membership")
     return pairs, groups
@@ -67,13 +74,13 @@ def main():
         args.weight,
     )
     labels = {}
-    for key, group in groups.items():
+    for key, (group, system) in groups.items():
         labels[key] = []
         if "excluded" not in pairs[key]:
             label = json.loads(
                 (args.labels / "cases" / group / "label.json").read_text()
             )
-            if (label["case"], label["system"]) != (group, "otel-demo"):
+            if (label["case"], label["system"]) != (group, system):
                 raise ValueError("Label mismatch")
             labels[key] = [
                 r["service"] for r in label["faults"] if r["role"] == "required"

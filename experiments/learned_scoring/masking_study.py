@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import re
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -19,7 +18,7 @@ from tracesight.ranking import ranking_metrics
 from tracesight.scoring import FrozenScorer
 from tracesight.telemetry import load_case
 
-from .compare_observed import pilot_groups
+from .pilot_data import replay_groups
 
 VARIANTS = {
     "original": (0.0, 0),
@@ -33,6 +32,11 @@ VARIANTS = {
 def fold_models(private):
     models = {}
     for fold in private["folds"]:
+        train, validation = set(fold["train"]), set(fold["validation"])
+        if train | validation != set(private["evidence"]) or len(train) != len(
+            fold["train"]
+        ):
+            raise ValueError("Unexpected training membership")
         for key in fold["validation"]:
             if key in models or key in fold["train"]:
                 raise ValueError("Repeated validation or training overlap")
@@ -61,11 +65,7 @@ def interventions(case):
 def replay(ledger, raw, private, *, timings=None):
     models = fold_models(private)
     outputs = {}
-    for group, system in pilot_groups(ledger).items():
-        if system != "otel-demo":
-            continue
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", group):
-            raise ValueError("Invalid group")
+    for group, system in replay_groups(ledger, private).items():
         path = raw / "cases" / group
         normal = load_case(path, system, window="normal")
         case = load_case(path, system, topology=normal.candidates)
@@ -103,8 +103,9 @@ def replay(ledger, raw, private, *, timings=None):
                 spans=tuple(r for r in case.spans if r.source not in hidden),
             )
             outputs[group][name] = {
-                "removed": removed,
-                "removed_logs": logs,
+                "system": system,
+                "removed": len(removed),
+                "removed_logs": len(logs),
                 "scorer": models[key].digest(),
                 "candidates": case.candidates,
                 "paired_lr": point_decision(scores),
@@ -120,7 +121,10 @@ def evaluate(outputs, labels):
     roots = {}
     for group in outputs:
         label = json.loads((labels / "cases" / group / "label.json").read_text())
-        if (label["case"], label["system"]) != (group, "otel-demo"):
+        if (label["case"], label["system"]) != (
+            group,
+            outputs[group]["original"]["system"],
+        ):
             raise ValueError("Label mismatch")
         roots[group] = [
             f["service"] for f in label["faults"] if f["role"] == "required"
@@ -131,7 +135,7 @@ def evaluate(outputs, labels):
         raise ValueError("Incomplete variant coverage")
     for variant in variants:
         summary = {
-            key: sum(len(row[variant][key]) for row in outputs.values())
+            key: sum(row[variant][key] for row in outputs.values())
             for key in ("removed", "removed_logs")
         }
         for method in ("paired_lr", "error_rate"):
